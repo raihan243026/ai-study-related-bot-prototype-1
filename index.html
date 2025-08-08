@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Study AI & File Converter</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/lucide-v0.292.0@0.292.0/dist/lucide.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');
+    body { font-family: 'Inter', sans-serif; transition: background-color 0.5s ease; }
+    .chat-message { max-width: 80%; padding: 1rem; border-radius: 0.5rem; box-shadow: 0 4px 6px rgba(0,0,0,.1); }
+    .chat-message.user { background-color: #3b82f6; color: white; align-self: flex-end; margin-left: auto; }
+    .chat-message.bot { background-color: #e5e7eb; color: #111827; align-self: flex-start; margin-right: auto; }
+    .theme-dark-red { --bg-color:#4b0000; --text-color:#f3f4f6; --main-bg:#8b0000; --main-text:#fff; --header-bg:#8b0000; --input-bg:#a0522d; --input-border:#6a0505; --input-text:#fff; --button-bg:#ff6347; --button-hover:#e9543e; }
+    .theme-black { --bg-color:#111827; --text-color:#d1d5db; --main-bg:#1f2937; --main-text:#e5e7eb; --header-bg:#1f2937; --input-bg:#4b5563; --input-border:#6b7280; --input-text:#d1d5db; --button-bg:#3b82f6; --button-hover:#2563eb; }
+    body, main { background-color: var(--bg-color); color: var(--text-color); }
+    .theme-button { background-color: var(--button-bg); color: var(--text-color); }
+    #three-canvas { position: fixed; top:0; left:0; width:100%; height:100%; z-index:-1; }
+  </style>
+</head>
+<body class="flex flex-col h-screen antialiased theme-dark-red">
+  <canvas id="three-canvas"></canvas>
+  <header class="shadow-sm py-4 px-6 flex items-center justify-between">
+    <div class="flex items-center space-x-2"><h1 class="text-xl font-bold text-white">Study AI</h1></div>
+    <nav class="flex items-center space-x-4">
+      <button onclick="setTheme('black')" class="py-2 px-4 rounded-md font-semibold theme-button">Black Theme</button>
+      <button onclick="setTheme('dark-red')" class="py-2 px-4 rounded-md font-semibold theme-button">Dark Red Theme</button>
+    </nav>
+  </header>
+  <main class="flex-1 overflow-auto p-6 flex flex-col items-center">
+    <div id="chat-section" class="w-full max-w-2xl rounded-lg shadow-lg flex flex-col h-full" aria-labelledby="chat-heading">
+      <div id="chat-messages" class="flex-1 p-6 space-y-4 overflow-y-auto flex flex-col">
+        <div class="chat-message bot">Hello! I'm your Study AI. I can help with study topics, manage files, and connect to Drive.</div>
+      </div>
+
+      <div class="p-4 border-t">
+        <form id="chat-form" class="flex items-center space-x-4" aria-label="Chat input form">
+          <input type="text" id="chat-input" placeholder="Ask a question about a study topic..." class="flex-1 py-2 px-4 rounded-full border focus:outline-none focus:ring-2 focus:ring-blue-500" aria-label="Chat message input">
+          <button type="submit" class="p-3 rounded-full theme-button" aria-label="Send message">Send</button>
+        </form>
+        <div class="mt-3 flex gap-2 items-center">
+          <button id="connect-drive" class="py-2 px-4 rounded-md font-semibold theme-button">Connect Google Drive</button>
+          <input id="file-input" type="file" class="hidden" />
+          <button id="upload-btn" class="py-2 px-4 rounded-md font-semibold theme-button">Upload File</button>
+          <div id="drive-status" class="text-sm ml-2"></div>
+        </div>
+        <div id="files-panel" class="p-4 border-t hidden mt-3">
+          <h3 class="font-semibold">Files</h3>
+          <ul id="files-list" class="list-disc pl-6"></ul>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    lucide.createIcons();
+    const savedTheme = localStorage.getItem('app-theme') || 'dark-red';
+    setTheme(savedTheme);
+
+    // Theme
+    function setTheme(themeName) {
+      const body = document.body;
+      body.classList.remove('theme-black','theme-dark-red');
+      body.classList.add(`theme-${themeName}`);
+      localStorage.setItem('app-theme', themeName);
+    }
+
+    // Three.js minimal
+    let scene, camera, renderer, globe;
+    function initThreeJS(){
+      scene = new THREE.Scene();
+      camera = new THREE.PerspectiveCamera(75, window.innerWidth/window.innerHeight, 0.1, 1000);
+      camera.position.z = 2;
+      renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('three-canvas'), antialias:true, alpha:true });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      const geometry = new THREE.IcosahedronGeometry(1,1);
+      const material = new THREE.PointsMaterial({ size:0.01, sizeAttenuation:true });
+      globe = new THREE.Points(geometry, material); scene.add(globe);
+      animate();
+    }
+    function animate(){ requestAnimationFrame(animate); globe.rotation.x += 0.0005; globe.rotation.y += 0.0005; renderer.render(scene,camera); }
+    initThreeJS();
+
+    // Chat UI
+    function appendMessage(text, sender){
+      const messagesContainer = document.getElementById('chat-messages');
+      const newMessage = document.createElement('div');
+      newMessage.classList.add('chat-message', sender);
+      newMessage.textContent = text;
+      messagesContainer.appendChild(newMessage);
+      messagesContainer.scrollTop = messagesContainer.scrollHeight;
+      return newMessage;
+    }
+
+    document.getElementById('chat-form').addEventListener('submit', async (e)=>{
+      e.preventDefault();
+      const input = document.getElementById('chat-input');
+      const msg = input.value.trim(); if(!msg) return; appendMessage(msg,'user'); input.value=''; const loading=appendMessage('Thinking...','bot');
+      try{
+        const resp = await fetch('/chat', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ message: msg }) });
+        const data = await resp.json(); loading.textContent = data.reply || 'No reply';
+      }catch(err){ loading.textContent = 'Error: could not contact server'; console.error(err); }
+    });
+
+    document.getElementById('connect-drive').addEventListener('click', () => { window.location.href = '/auth/google'; });
+
+    if (new URLSearchParams(window.location.search).get('connected')) { document.getElementById('drive-status').textContent = 'Drive connected!'; fetchDriveFiles(); }
+
+    async function fetchDriveFiles(){
+      try{
+        const r = await fetch('/drive/list'); if(r.status===401){ document.getElementById('drive-status').textContent='Not connected'; return; }
+        const files = await r.json(); const list = document.getElementById('files-list'); list.innerHTML=''; files.forEach(f=>{ const li=document.createElement('li'); li.innerHTML=`<strong>${f.name}</strong> <small>(${f.mimeType})</small> - <a href='/drive/file/${f.id}' target='_blank'>download</a>`; list.appendChild(li); }); document.getElementById('files-panel').classList.remove('hidden');
+      }catch(err){ console.error(err); }
+    }
+
+    document.getElementById('upload-btn').addEventListener('click', ()=> document.getElementById('file-input').click());
+    document.getElementById('file-input').addEventListener('change', async (ev)=>{
+      const f = ev.target.files[0]; if(!f) return; const form = new FormData(); form.append('file', f); const loading = appendMessage(`Uploading ${f.name} ...`,'bot');
+      try{
+        const r = await fetch('/upload', { method:'POST', body: form }); const data = await r.json(); loading.textContent = `Uploaded: ${data.original}`; const list = document.getElementById('files-list'); const li = document.createElement('li'); li.innerHTML = `<strong>${data.original}</strong> - <a href='${data.path}' target='_blank'>open</a>`; list.appendChild(li); document.getElementById('files-panel').classList.remove('hidden');
+      }catch(err){ loading.textContent='Upload failed'; console.error(err); }
+    });
+  </script>
+</body>
+</html>
